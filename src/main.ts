@@ -1,4 +1,5 @@
 import * as core from '@actions/core'
+import { parseConfig } from './config.js'
 
 /**
  * The main function for the action.
@@ -7,7 +8,7 @@ import * as core from '@actions/core'
  */
 export async function run(): Promise<void> {
   try {
-    const ciResult: string = core.getInput('ci-result')
+    const { ciResult } = parseConfig()
     core.info(`Hello from ci-cd bot! CI result: ${ciResult}`)
   } catch (error) {
     if (error instanceof Error) core.setFailed(error.message)

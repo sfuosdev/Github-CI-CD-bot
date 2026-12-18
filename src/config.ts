@@ -15,6 +15,12 @@ export interface ActionConfig {
 }
 
 export function parseConfig(): ActionConfig {
+  const githubToken = core.getInput('github-token')
+  const apiKey = core.getInput('api-key') || process.env.GEMINI_API_KEY || ''
+
+  // Mask credentials before processing other inputs.
+  if (githubToken) core.setSecret(githubToken)
+  if (apiKey) core.setSecret(apiKey)
   const ciResult = core.getInput('ci-result', { required: true })
 
   const summaryStr = core.getInput('summary') || 'true'
@@ -72,13 +78,12 @@ export function parseConfig(): ActionConfig {
   }
 
   const model = core.getInput('model').trim() || 'gemini-flash-lite-latest'
-  const apiKey = core.getInput('api-key') || process.env.GEMINI_API_KEY || ''
   const baseUrl =
     core.getInput('base-url').trim() ||
     'https://generativelanguage.googleapis.com/v1beta/openai/'
 
   return {
-    githubToken: core.getInput('github-token'),
+    githubToken,
     ciResult,
     summary,
     review,

@@ -71,7 +71,8 @@ describe('client.ts', () => {
     await expect(client.complete('system', 'user')).rejects.toThrow()
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(core.warning).toHaveBeenCalled()
+    expect(core.warning).toHaveBeenCalledTimes(1)
+    expect(core.warning).toHaveBeenCalledWith('LLM request failed after retry')
   })
 
   it('completeJson returns null when the reply is never valid JSON', async () => {

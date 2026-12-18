@@ -13,6 +13,36 @@ describe('config.ts', () => {
     jest.resetAllMocks()
   })
 
+  it('masks the GitHub token and API key', () => {
+    core.setInputs({
+      'ci-result': 'success',
+      'github-token': 'fake-github-token',
+      'api-key': 'fake-api-key'
+    })
+
+    parseConfig()
+
+    expect(core.setSecret).toHaveBeenCalledWith('fake-github-token')
+    expect(core.setSecret).toHaveBeenCalledWith('fake-api-key')
+  })
+
+  it('masks the API key provided through the environment', () => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GEMINI_API_KEY: 'fake-env-key'
+    })
+
+    try {
+      core.setInputs({ 'ci-result': 'success' })
+
+      parseConfig()
+
+      expect(core.setSecret).toHaveBeenCalledWith('fake-env-key')
+    } finally {
+      env.restore()
+    }
+  })
+
   it('falls back to default values when inputs are empty', () => {
     core.getInput.mockReturnValue('')
 

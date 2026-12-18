@@ -21,9 +21,24 @@ describe('main.ts', () => {
 
     await run()
 
-    // Verify the time output was set.
     expect(core.info).toHaveBeenCalledWith(
       'Hello from ci-cd bot! CI result: success'
+    )
+  })
+
+  it('masks credentials before logging the CI result', async () => {
+    core.setInputs({
+      'ci-result': 'success',
+      'github-token': 'fake-token',
+      'api-key': 'fake-key'
+    })
+
+    await run()
+
+    expect(core.setSecret).toHaveBeenCalledWith('fake-token')
+    expect(core.setSecret).toHaveBeenCalledWith('fake-key')
+    expect(core.setSecret.mock.invocationCallOrder[1]).toBeLessThan(
+      core.info.mock.invocationCallOrder[0]
     )
   })
 })
