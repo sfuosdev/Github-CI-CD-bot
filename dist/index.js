@@ -27922,6 +27922,38 @@ var ExitCode;
     ExitCode[ExitCode["Failure"] = 1] = "Failure";
 })(ExitCode || (ExitCode = {}));
 /**
+ * Registers a secret which will get masked from logs
+ *
+ * @param secret - Value of the secret to be masked
+ * @remarks
+ * This function instructs the Actions runner to mask the specified value in any
+ * logs produced during the workflow run. Once registered, the secret value will
+ * be replaced with asterisks (***) whenever it appears in console output, logs,
+ * or error messages.
+ *
+ * This is useful for protecting sensitive information such as:
+ * - API keys
+ * - Access tokens
+ * - Authentication credentials
+ * - URL parameters containing signatures (SAS tokens)
+ *
+ * Note that masking only affects future logs; any previous appearances of the
+ * secret in logs before calling this function will remain unmasked.
+ *
+ * @example
+ * ```typescript
+ * // Register an API token as a secret
+ * const apiToken = "abc123xyz456";
+ * setSecret(apiToken);
+ *
+ * // Now any logs containing this value will show *** instead
+ * console.log(`Using token: ${apiToken}`); // Outputs: "Using token: ***"
+ * ```
+ */
+function setSecret(secret) {
+    issueCommand('add-mask', {}, secret);
+}
+/**
  * Gets the value of an input.
  * Unless trimWhitespace is set to false in InputOptions, the value is also trimmed.
  * Returns an empty string if the value is not defined.
@@ -27932,6 +27964,12 @@ var ExitCode;
  */
 function getInput(name, options) {
     const val = process.env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] || '';
+    if (options && options.required && !val) {
+        throw new Error(`Input required and not supplied: ${name}`);
+    }
+    if (options && options.trimWhitespace === false) {
+        return val;
+    }
     return val.trim();
 }
 //-----------------------------------------------------------------------
@@ -27962,6 +28000,66 @@ function info(message) {
     process.stdout.write(message + os.EOL);
 }
 
+function parseConfig() {
+    const githubToken = getInput('github-token');
+    const apiKey = getInput('api-key') || process.env.GEMINI_API_KEY || '';
+    // Mask credentials before processing other inputs.
+    if (githubToken)
+        setSecret(githubToken);
+    if (apiKey)
+        setSecret(apiKey);
+    const ciResult = getInput('ci-result', { required: true });
+    const summaryStr = getInput('summary') || 'true';
+    if (summaryStr !== 'true' && summaryStr !== 'false') {
+        throw new Error(`Invalid input for 'summary': "${summaryStr}". Must be 'true' or 'false'.`);
+    }
+    const summary = summaryStr === 'true';
+    const reviewStr = getInput('review') || 'true';
+    if (reviewStr !== 'true' && reviewStr !== 'false') {
+        throw new Error(`Invalid input for 'review': "${reviewStr}". Must be 'true' or 'false'.`);
+    }
+    const review = reviewStr === 'true';
+    const explainFailureStr = getInput('explain-failure') || 'true';
+    if (explainFailureStr !== 'true' && explainFailureStr !== 'false') {
+        throw new Error(`Invalid input for 'explain-failure': "${explainFailureStr}". Must be 'true' or 'false'.`);
+    }
+    const explainFailure = explainFailureStr === 'true';
+    const maxCommentsStr = getInput('max-comments') || '5';
+    const maxComments = Number(maxCommentsStr);
+    if (!Number.isInteger(maxComments) || maxComments < 0) {
+        throw new Error(`Invalid input for 'max-comments': "${maxCommentsStr}". Must be a valid integer.`);
+    }
+    const minConfidenceStr = getInput('min-confidence') || '0.6';
+    const minConfidence = parseFloat(minConfidenceStr);
+    if (isNaN(minConfidence) || minConfidence < 0 || minConfidence > 1) {
+        throw new Error(`Invalid input for 'min-confidence': "${minConfidenceStr}". Must be a number between 0 and 1.`);
+    }
+    const ignorePathsStr = getInput('ignore-paths') || 'package-lock.json,dist/**';
+    const ignorePaths = ignorePathsStr
+        .split(',')
+        .map((path) => path.trim())
+        .filter((path) => path.length > 0);
+    if (ignorePaths.length === 0) {
+        throw new Error(`Invalid input for 'ignore-paths': "${ignorePathsStr}". Must contain atleast one valid path or pattern.`);
+    }
+    const model = getInput('model').trim() || 'gemini-flash-lite-latest';
+    const baseUrl = getInput('base-url').trim() ||
+        'https://generativelanguage.googleapis.com/v1beta/openai/';
+    return {
+        githubToken,
+        ciResult,
+        summary,
+        review,
+        explainFailure,
+        maxComments,
+        minConfidence,
+        ignorePaths,
+        model,
+        apiKey,
+        baseUrl
+    };
+}
+
 /**
  * The main function for the action.
  *
@@ -27969,7 +28067,7 @@ function info(message) {
  */
 async function run() {
     try {
-        const ciResult = getInput('ci-result');
+        const { ciResult } = parseConfig();
         info(`Hello from ci-cd bot! CI result: ${ciResult}`);
     }
     catch (error) {
