@@ -33,7 +33,12 @@ export interface FitFilesParams {
 
 export interface SelectFiles {
   kept: PRFile[]
-  skipped: PRFile[]
+  skipped: SkippedFile[]
+}
+
+export interface SkippedFile {
+  pathname: string
+  reason: string
 }
 
 function matchIgnorePath(filename: string, pattern: string): boolean {
@@ -56,13 +61,17 @@ function matchIgnorePath(filename: string, pattern: string): boolean {
     )
   }
 
+  const wildcards: Record<string, string> = {
+    '**/': '(?:.*/)?',
+    '**': '.*',
+    '*': '[^/]*'
+  }
   const escaped = normalizedPattern
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*\*/g, '.*')
-    .replace(/\*/g, '[^/]*')
+    .replace(/\*\*\/|\*\*|\*/g, (match) => wildcards[match])
 
-  const regex = new RegExp(`^${escaped}$`)
-  return regex.test(normalizedFile)
+  const prefix = normalizedPattern.includes('/') ? '' : '(?:.*/)?'
+  return new RegExp(`^${prefix}${escaped}$`).test(normalizedFile)
 }
 
 function isIgnored(filename: string, ignorePaths: string[]): boolean {
@@ -75,7 +84,7 @@ export function fitFiles({
   maxTokens
 }: FitFilesParams): SelectFiles {
   const kept: PRFile[] = []
-  const skipped: PRFile[] = []
+  const skipped: SkippedFile[] = []
   const remaining: PRFile[] = []
   const resolvedIgnorePaths = ignorePaths ?? DEFAULT_IGNORE_PATHS
   const budget = maxTokens ?? DEFAULT_MAX_TOKENS
@@ -89,7 +98,7 @@ export function fitFiles({
 
   for (const file of sorted) {
     if (isIgnored(file.filename, resolvedIgnorePaths)) {
-      skipped.push(file)
+      skipped.push({ pathname: file.filename, reason: 'ignored path' })
     } else {
       remaining.push(file)
     }
@@ -103,7 +112,7 @@ export function fitFiles({
       kept.push(file)
       usedTokens += tokens
     } else {
-      skipped.push(file)
+      skipped.push({ pathname: file.filename, reason: 'over token limit' })
     }
   }
 

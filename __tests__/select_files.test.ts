@@ -66,12 +66,76 @@ describe('select_files.ts', () => {
       'src/index.ts',
       'README.md'
     ])
-    expect(result.skipped.map((f) => f.filename)).toEqual([
+    expect(result.skipped.map((f) => f.pathname)).toEqual([
       'package-lock.json',
       'dist/bundle.js'
     ])
     expect(DEFAULT_IGNORE_PATHS).toContain('package-lock.json')
     expect(DEFAULT_IGNORE_PATHS).toContain('dist/')
+  })
+
+  it('ignores nested dist/** paths like dist/assets/app.js', () => {
+    const files: PRFile[] = [
+      toPRFile(makeFileItem({ filename: 'src/app.ts', changes: 12 })),
+      toPRFile(
+        makeFileItem({
+          filename: 'dist/assets/app.js',
+          changes: 1500,
+          patch: 'd'.repeat(1000)
+        })
+      )
+    ]
+    const snapshot = files.map((f) => ({ ...f }))
+
+    const result = fitFiles({ files })
+
+    expect(files).toEqual(snapshot)
+    expect(result.kept.map((f) => f.filename)).toEqual(['src/app.ts'])
+    expect(result.skipped.map((f) => f.pathname)).toEqual([
+      'dist/assets/app.js'
+    ])
+  })
+
+  it('ignores *.min.js files like public/js/jquery.min.js', () => {
+    const files: PRFile[] = [
+      toPRFile(makeFileItem({ filename: 'public/js/app.js', changes: 12 })),
+      toPRFile(
+        makeFileItem({
+          filename: 'public/js/jquery.min.js',
+          changes: 2500,
+          patch: 'm'.repeat(1500)
+        })
+      )
+    ]
+    const snapshot = files.map((f) => ({ ...f }))
+
+    const result = fitFiles({ files })
+
+    expect(files).toEqual(snapshot)
+    expect(result.kept.map((f) => f.filename)).toEqual(['public/js/app.js'])
+    expect(result.skipped.map((f) => f.pathname)).toEqual([
+      'public/js/jquery.min.js'
+    ])
+  })
+
+  it('ignores *.map files like src/app.css.map', () => {
+    const files: PRFile[] = [
+      toPRFile(makeFileItem({ filename: 'src/app.css', changes: 12 })),
+      toPRFile(
+        makeFileItem({
+          filename: 'src/app.css.map',
+          changes: 800,
+          patch: 's'.repeat(600)
+        })
+      )
+    ]
+    const snapshot = files.map((f) => ({ ...f }))
+
+    const result = fitFiles({ files })
+
+    expect(files).toEqual(snapshot)
+    expect(result.kept.map((f) => f.filename)).toEqual(['src/app.css'])
+    expect(result.skipped.map((f) => f.pathname)).toEqual(['src/app.css.map'])
   })
 
   it('sorts by changes descending with additions and filename tie-breakers', () => {
@@ -151,7 +215,7 @@ describe('select_files.ts', () => {
       maxTokens
     })
 
-    expect(result.skipped.map((f) => f.filename)).toContain('dist/bundle.js')
+    expect(result.skipped.map((f) => f.pathname)).toContain('dist/bundle.js')
     expect(result.kept[0].filename).toBe('tmp-test-files/file-55.ts')
     expect(result.kept.map((f) => f.filename)).toContain('assets/logo.png')
 
@@ -202,21 +266,13 @@ describe('select_files.ts', () => {
       pullNumber: 42
     })
 
-    console.log(
-      pr.files.map((f) => ({
-        filename: f.filename,
-        changes: f.changes,
-        patchLen: f.patch?.length ?? 0,
-        estTokens: Math.ceil((f.patch?.length ?? 0) / 4)
-      }))
-    )
     const result = fitFiles({
       files: pr.files,
       maxTokens: 25
     })
 
     expect(result.kept.map((f) => f.filename)).toEqual(['src/big.ts'])
-    expect(result.skipped.map((f) => f.filename)).toEqual([
+    expect(result.skipped.map((f) => f.pathname)).toEqual([
       'package-lock.json',
       'src/small.ts'
     ])
