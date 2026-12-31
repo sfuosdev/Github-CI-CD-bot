@@ -118,11 +118,9 @@ export class HttpLLMClient implements LLMClient {
           return null
         }
         return data.choices[0].message.content
-      } catch (error) {
+      } catch {
         if (attempt === 0) continue
-        core.warning(
-          `LLM request failed: ${error instanceof Error ? error.message : String(error)}`
-        )
+        core.warning('LLM request failed after retry')
         return null
       } finally {
         clearTimeout(timer)
